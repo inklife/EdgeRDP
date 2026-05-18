@@ -1,0 +1,34 @@
+server_domain: "desk.example.com"
+db_path: "edgerdp.db"
+
+web:
+  listen_host: "127.0.0.1"
+  listen_port: 4390
+  public_scheme: "https"
+
+tunnel:
+  listen_host: "0.0.0.0"
+  listen_port: 4389
+  public_port: 4389
+  mode: "tcp"
+
+rdp_router:
+  listen_host: "0.0.0.0"
+  listen_port: 3389
+
+https:
+  enabled: true
+  provider: "caddy"
+  auto_install: true
+
+updates:
+  dir: "updates"
+  channel: "stable"
+
+security:
+  # EDGERDP_SECRET_KEY has higher priority than this value.
+  # Use a long random value in production because device credentials are encrypted with it.
+  secret_key: "replace-with-a-long-random-production-secret"
+  session_ttl_hours: 24
+  captcha_after_failures: 3
+  lock_after_failures: 5

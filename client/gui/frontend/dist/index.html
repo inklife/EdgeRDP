@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EdgeRDP</title>
+  <script type="module" src="./main.js"></script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="app-head">
+      <div class="brand">
+        <div class="brand-mark">E</div>
+        <div>
+          <h1>EdgeRDP</h1>
+          <p id="statusSub">读取状态中</p>
+        </div>
+      </div>
+
+      <div class="head-actions">
+        <button id="refreshBtn" class="icon-btn" title="刷新状态">↻</button>
+        <button id="menuBtn" class="icon-btn" title="菜单">☰</button>
+        <div id="menu" class="menu hidden">
+          <button class="menu-item active" data-tab="connect">连接</button>
+          <button class="menu-item" data-tab="install">开机自启</button>
+          <button class="menu-item" data-tab="advanced">高级设置</button>
+          <button class="menu-item" data-tab="update">检查更新</button>
+          <button class="menu-item" data-tab="folder">工具</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="status-line">
+        <span id="statusDot" class="dot"></span>
+        <strong id="statusText">读取状态中</strong>
+        <span id="serviceStatus">-</span>
+      </div>
+
+      <section id="tab-connect" class="tab active">
+        <div id="rdpWarning" class="notice warning hidden" title="在 Windows 设置中打开“远程桌面”，并确保当前 Windows 账户已设置登录密码。没有账户密码时，远程桌面通常无法登录。">
+          <strong>本地远程桌面未就绪</strong>
+          <span id="rdpWarningText">请打开远程桌面并设置账户密码</span>
+        </div>
+
+        <div id="connectedPanel" class="panel result-panel hidden">
+          <div class="panel-head">
+            <h2>连接参数</h2>
+            <button id="editConfigBtn" class="link-btn" type="button">更换配置</button>
+          </div>
+          <div class="info-grid">
+            <span>电脑地址</span>
+            <strong id="rdpAddress">-</strong>
+            <span>用户名</span>
+            <strong id="windowsUser">-</strong>
+            <span>密码</span>
+            <strong>当前 Windows 账户密码</strong>
+          </div>
+          <p class="muted compact">在另一台 Windows 电脑打开“远程桌面连接”，输入上面的电脑地址和账户信息。请先在本机系统设置中打开远程桌面，并给当前账户设置密码。</p>
+          <div class="button-row">
+            <button id="copyBtn" class="secondary">复制地址</button>
+            <button id="stopCurrentBtn" class="danger inline">断开连接</button>
+          </div>
+        </div>
+
+        <form id="configForm" class="panel">
+          <div class="panel-head form-head">
+            <h2>连接配置</h2>
+            <button id="backInfoBtn" class="link-btn hidden" type="button">返回参数</button>
+          </div>
+          <label>
+            <span>服务器域名</span>
+            <input id="serverDomain" placeholder="desk.example.com" autocomplete="off" />
+          </label>
+          <label>
+            <span>设备子域名</span>
+            <input id="subdomain" placeholder="office-pc" autocomplete="off" />
+          </label>
+          <label>
+            <span>密码/密钥</span>
+            <input id="password" type="password" placeholder="管理员分配的密码或密钥" />
+          </label>
+          <button id="connectBtn" class="primary full" type="submit">连接</button>
+        </form>
+
+      </section>
+
+      <section id="tab-install" class="tab">
+        <div class="panel">
+          <h2>程序入口</h2>
+          <p class="muted">把当前程序移动到 AppData Local，并在桌面创建入口。</p>
+          <button id="installBtn" class="primary full">移到桌面</button>
+        </div>
+        <div class="panel">
+          <h2>开机自启</h2>
+          <p class="muted">开启后，电脑重启后仍会自动保持远程穿透；不开启时，连接只在本次运行期间有效。</p>
+          <div class="button-row wrap">
+            <button id="installServiceBtn" class="secondary">激活开机自启</button>
+            <button id="stopServiceBtn" class="secondary">暂停本次服务</button>
+            <button id="restartServiceBtn" class="secondary">重启本次服务</button>
+            <button id="uninstallServiceBtn" class="secondary">关闭开机自启</button>
+          </div>
+        </div>
+        <button id="uninstallBtn" class="danger full">卸载</button>
+      </section>
+
+      <section id="tab-advanced" class="tab">
+        <form id="advancedForm" class="panel">
+          <h2>高级设置</h2>
+          <label>
+            <span>Tunnel 端口</span>
+            <input id="tunnelPort" type="number" min="1" max="65535" />
+          </label>
+          <label>
+            <span>HTTP 备用端口</span>
+            <input id="httpFallbackPort" type="number" min="1" max="65535" />
+          </label>
+          <label>
+            <span>API 连接策略</span>
+            <select id="apiScheme">
+              <option value="auto">自动</option>
+              <option value="https">仅 HTTPS</option>
+              <option value="http">仅 HTTP</option>
+            </select>
+          </label>
+          <label>
+            <span>本地 RDP 地址</span>
+            <input id="localRdp" />
+          </label>
+          <label>
+            <span>日志级别</span>
+            <select id="logLevel">
+              <option value="INFO">INFO</option>
+              <option value="DEBUG">DEBUG</option>
+            </select>
+          </label>
+          <label>
+            <span>连接池大小</span>
+            <input id="poolSize" type="number" min="1" max="16" />
+          </label>
+          <button class="primary full" type="submit">保存高级设置</button>
+        </form>
+      </section>
+
+      <section id="tab-folder" class="tab">
+        <div class="panel">
+          <h2>工具</h2>
+          <code id="appDir" class="path-text">-</code>
+          <div class="button-row wrap">
+            <button id="openAdminBtn" class="secondary">打开管理员页面</button>
+            <button id="openDirBtn" class="secondary">打开目录</button>
+            <button id="openLogBtn" class="secondary">打开日志</button>
+            <button id="clearLogBtn" class="secondary">清空日志</button>
+            <button id="quitBtn" class="secondary full-span">退出程序</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-update" class="tab">
+        <div class="panel">
+          <h2>检查更新</h2>
+          <label class="check-row">
+            <input id="autoCheckUpdate" type="checkbox" />
+            <span>每天自动检查一次</span>
+          </label>
+          <label class="check-row">
+            <input id="updateFollowServerDomain" type="checkbox" />
+            <span>跟随当前服务器域名</span>
+          </label>
+          <label>
+            <span>更新地址</span>
+            <input id="updateUrl" placeholder="https://desk.iflysong.com/edgerdp/update/stable/windows-amd64.json" />
+          </label>
+          <div class="update-box">
+            <span>当前版本</span>
+            <strong id="currentVersion">-</strong>
+            <span>可用版本</span>
+            <strong id="availableVersion">-</strong>
+            <span>上次检查</span>
+            <strong id="lastUpdateCheck">-</strong>
+          </div>
+          <p id="updateNotes" class="muted">-</p>
+          <div class="button-row wrap">
+            <button id="saveUpdateSettingsBtn" class="secondary">保存设置</button>
+            <button id="checkUpdateBtn" class="secondary">立即检查</button>
+            <button id="installUpdateBtn" class="primary full-span">安装更新</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="toast" class="toast hidden"></div>
+      <div id="confirmOverlay" class="modal-overlay hidden">
+        <div class="modal">
+          <h3 id="confirmTitle">确认操作</h3>
+          <p id="confirmMessage">-</p>
+          <div class="modal-actions">
+            <button id="confirmCancel" class="secondary">取消</button>
+            <button id="confirmOk" class="danger">确认卸载</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

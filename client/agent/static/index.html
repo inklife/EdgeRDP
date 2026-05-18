@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EdgeRDP Agent 管理</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #f5f6fa; color: #333; }
+  .container { max-width: 600px; margin: 40px auto; padding: 0 20px; }
+  h1 { margin-bottom: 8px; }
+  .subtitle { color: #888; margin-bottom: 24px; }
+  .card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+  .row:last-child { border-bottom: none; }
+  .label { color: #666; font-size: 14px; }
+  .value { font-weight: 600; font-size: 14px; }
+  .status-online { color: #27ae60; }
+  .status-offline { color: #c0392b; }
+  .btn { display: inline-block; padding: 8px 16px; background: #4a90d9; color: #fff; text-decoration: none; border-radius: 6px; font-size: 14px; margin-top: 8px; }
+  .code { background: #f5f5f5; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>EdgeRDP Agent</h1>
+  <div class="subtitle">本地管理界面</div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">运行状态</h3>
+    <div class="row"><span class="label">Agent 版本</span><span class="value" id="version">-</span></div>
+    <div class="row"><span class="label">运行时长</span><span class="value" id="uptime">-</span></div>
+    <div class="row"><span class="label">连接状态</span><span class="value" id="status">获取中...</span></div>
+    <div class="row"><span class="label">设备子域名</span><span class="value" id="subdomain">-</span></div>
+    <div class="row"><span class="label">RDP 地址</span><span class="value"><code class="code" id="rdpAddr">-</code></span></div>
+    <div class="row"><span class="label">Windows 用户名</span><span class="value" id="username">-</span></div>
+    <div class="row"><span class="label">服务器</span><span class="value" id="server">-</span></div>
+    <div class="row"><span class="label">隧道地址</span><span class="value" id="tunnel">-</span></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">快捷操作</h3>
+    <p>在另一台 Windows 电脑上使用 <strong>mstsc.exe</strong> 连接上述 RDP 地址即可远程本机。</p>
+    <p>请确认本机已开启 Windows 远程桌面，并且当前 Windows 登录用户已设置密码。</p>
+    <a class="btn" href="#" onclick="copyRdp()">复制 RDP 地址</a>
+  </div>
+</div>
+
+<script>
+async function refresh() {
+  try {
+    const res = await fetch('/api/status');
+    const data = await res.json();
+    document.getElementById('version').textContent = data.version || '-';
+    document.getElementById('uptime').textContent = data.uptime || '-';
+    document.getElementById('server').textContent = data.server || '-';
+    document.getElementById('tunnel').textContent = data.tunnel || '-';
+    document.getElementById('username').textContent = data.username || '-';
+    const sub = data.subdomain || '';
+    document.getElementById('subdomain').textContent = sub || '-';
+    const rdp = data.rdp_address || '-';
+    document.getElementById('rdpAddr').textContent = rdp;
+    const st = document.getElementById('status');
+    if (sub) {
+      st.textContent = '已连接';
+      st.className = 'value status-online';
+    } else {
+      st.textContent = '未连接';
+      st.className = 'value status-offline';
+    }
+  } catch (e) {
+    document.getElementById('status').textContent = '错误';
+  }
+}
+function copyRdp() {
+  const text = document.getElementById('rdpAddr').textContent;
+  if (text && text !== '-') {
+    navigator.clipboard.writeText(text).then(() => alert('已复制: ' + text));
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

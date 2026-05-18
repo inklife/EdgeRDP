@@ -1,0 +1,21 @@
+# EdgeRDP Agent 配置文件
+# 普通用户只需要填写前三项。
+
+# 服务器统一域名，不带 http:// 或端口
+server_domain: "desk.example.com"
+
+# 管理员分配的设备子域名
+subdomain: "office-pc"
+
+# 管理员分配的密码或密钥
+password: ""
+
+# 高级设置
+tunnel_port: 4389
+api_scheme: "auto"
+http_fallback_port: 4390
+local_rdp: "127.0.0.1:3389"
+admin_address: "127.0.0.1:17777"
+log_level: "INFO"
+pool_size: 3
+auto_start: true

@@ -1,0 +1,62 @@
+# EdgeRDP Router 配置文件
+# 此文件用于服务器端 RDP SNI Router 的运行参数配置
+
+# 统一服务域名由 control-api/config.yaml 的 server_domain 管理。
+# Router 只负责 3389 上的 RDP SNI 路由。
+
+server:
+  listen_host: "0.0.0.0"
+  listen_port: 3389
+  # 连接空闲超时（秒）
+  idle_timeout: 300
+  # 读取超时（秒）
+  read_timeout: 15
+  # 后端连接超时（秒）
+  backend_timeout: 10
+
+routes:
+  # 域名 -> 后端地址映射
+  # 示例：
+  # comp1.<server_domain>:
+  #   host: "127.0.0.1"
+  #   port: 13389
+  # comp2.<server_domain>:
+  #   host: "127.0.0.1"
+  #   port: 23389
+
+# 是否启用默认后端
+# 生产环境强烈建议设为 false，避免未知 SNI 误连
+default_backend:
+  enabled: false
+  host: "127.0.0.1"
+  port: 13389
+
+# RDP 协商响应配置
+rdp_negotiation:
+  # 响应 flags，常见值 0x2f
+  flags: 0x2F
+  # 强制选择协议，null 表示根据客户端请求自动选择
+  # 可选值: 1(SSL), 2(HYBRID), 4(RDSTLS), 8(HYBRID_EX)
+  force_selected_protocol: null
+
+logging:
+  level: INFO
+  # 日志文件路径，null 表示只输出到控制台
+  file: "/var/log/edgerdp/router.log"
+  # 日志格式
+  format: "%(asctime)s [%(levelname)s] %(message)s"
+  # 日志轮转：单个文件大小(MB)
+  max_size_mb: 10
+  # 日志轮转：保留备份数量
+  backup_count: 5
+
+security:
+  # 是否拒绝未知 SNI（建议始终开启）
+  reject_unknown_sni: true
+  # 单 IP 最大并发连接数，0 表示不限制
+  max_conn_per_ip: 0
+  # 单设备最大并发连接数，0 表示不限制
+  max_conn_per_device: 0
+
+# control-api 额外需要 security.secret_key 或 EDGERDP_SECRET_KEY。
+# 生产环境请使用长随机值；localhost 开发可使用内置开发密钥。

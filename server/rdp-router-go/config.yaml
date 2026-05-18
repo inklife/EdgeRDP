@@ -1,0 +1,35 @@
+server:
+  listen_host: "0.0.0.0"
+  listen_port: 3389
+  idle_timeout: 300
+  read_timeout: 15
+  backend_timeout: 10
+
+# 动态路由：从 control-api 的 SQLite 数据库加载路由
+# 如果配置了 db_path，优先使用数据库中的设备路由
+# 数据库中的设备必须 online=true 且 enabled=true 才会被路由
+db_path: ""
+# 示例（与 control-api 同机部署时）:
+# db_path: "/opt/edgerdp/control-api/edgerdp.db"
+
+# 静态路由：当 db_path 为空或数据库中找不到设备时使用
+routes: {}
+# 示例：
+# routes:
+#   comp1.<server_domain>:
+#     host: "127.0.0.1"
+#     port: 13389
+
+default_backend:
+  enabled: false
+  host: "127.0.0.1"
+  port: 13389
+
+rdp_negotiation:
+  flags: 47
+  force_selected_protocol: null
+
+security:
+  reject_unknown_sni: true
+  max_conn_per_ip: 0
+  max_conn_per_device: 0

@@ -1,0 +1,50 @@
+*password.md
+note
+
+# npm / frontend dependencies and local caches
+node_modules/
+**/node_modules/
+.npm/
+.pnpm-store/
+.yarn/
+*.tsbuildinfo
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Vite build output for the control API admin UI
+server/control-api/static/
+server/control-api/frontend/dist/
+server/control-api/frontend/.vite/
+
+# Go build/test outputs
+*.exe
+*.dll
+*.pdb
+*.so
+*.dylib
+*.a
+*.o
+*.test
+coverage.out
+*.prof
+
+# Default go build outputs in package directories
+bin/
+server/control-api/control-api
+server/rdp-router-go/edgerdp-router
+client/agent/agent
+client/gui/gui
+
+# Packaged/generated binaries
+client/agent/agent.zip
+client/gui/build/bin/
+client/gui/embedded/agent.exe
+client/gui/embedded/agent.exe.gz
+
+# Local temp/cache folders
+tmp/
+temp/
+.cache/

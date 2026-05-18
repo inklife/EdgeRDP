@@ -1,0 +1,20 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "EdgeRDP",
+  "outputfilename": "EdgeRDP",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "author": {
+    "name": "EdgeRDP",
+    "email": ""
+  },
+  "info": {
+    "companyName": "EdgeRDP",
+    "productName": "EdgeRDP",
+    "productVersion": "0.2.11.0",
+    "copyright": "Copyright 2026 EdgeRDP",
+    "comments": "EdgeRDP Windows client"
+  }
+}

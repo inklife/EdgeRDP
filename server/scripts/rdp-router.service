@@ -1,0 +1,17 @@
+[Unit]
+Description=EdgeRDP SNI Router
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/edgerdp/server
+Environment=EDGERDP_CONFIG=/opt/edgerdp/server/config/config.yaml
+ExecStart=/opt/edgerdp/server/venv/bin/python /opt/edgerdp/server/rdp-router/router.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
