@@ -28,8 +28,8 @@ const (
 	appDirName       = "EdgeRDP"
 	serviceName      = "EdgeRDPAgent"
 	agentReadyLimit  = 12 * time.Second
-	guiVersion       = "0.2.11"
-	agentVersion     = "0.1.1"
+	guiVersion       = "0.2.13"
+	agentVersion     = "0.1.2"
 	defaultUpdateURL = "https://desk.iflysong.com/edgerdp/update/stable/windows-amd64.json"
 )
 
@@ -109,6 +109,7 @@ func (a *App) startup(ctx context.Context) {
 	go cleanupOldGUIResidue()
 	go superviseGUIInstances(a)
 	startTray(a)
+	go a.syncInstalledServiceAgent()
 	go a.autoConnect()
 	go a.autoCheckUpdate()
 }
@@ -354,6 +355,46 @@ func ensureServiceConfiguredAndRunning(restartIfRunning bool) error {
 		return runCommand("sc", "start", serviceName)
 	}
 	return nil
+}
+
+func (a *App) syncInstalledServiceAgent() {
+	time.Sleep(700 * time.Millisecond)
+	if runtime.GOOS != "windows" || !serviceExists() {
+		return
+	}
+	if _, err := os.Stat(configPath()); err != nil {
+		return
+	}
+	if serviceUsesCurrentAgent() {
+		return
+	}
+	status := serviceStatus()
+	if err := ensureAgentBinary(); err != nil {
+		a.setLastError(fmt.Errorf("更新服务 agent 失败: %w", err))
+		return
+	}
+	if err := ensureServiceConfiguredAndRunning(status == "running"); err != nil {
+		a.setLastError(fmt.Errorf("更新开机自启服务失败: %w", err))
+		return
+	}
+	if status == "running" {
+		_, _ = a.waitForReady(agentReadyLimit)
+	}
+}
+
+func serviceUsesCurrentAgent() bool {
+	if runtime.GOOS != "windows" || !serviceExists() {
+		return false
+	}
+	out, err := runCommandOutput("sc", "qc", serviceName)
+	if err != nil {
+		return false
+	}
+	current, err := filepath.Abs(agentPath())
+	if err != nil {
+		current = agentPath()
+	}
+	return strings.Contains(strings.ToLower(string(out)), strings.ToLower(current))
 }
 
 func configureServiceBinPathDirect() error {

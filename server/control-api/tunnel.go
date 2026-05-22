@@ -11,6 +11,14 @@ import (
 	"time"
 )
 
+const (
+	tunnelTCPKeepAliveIdle     = 30 * time.Second
+	tunnelTCPKeepAliveInterval = 10 * time.Second
+	tunnelTCPKeepAliveCount    = 3
+	tunnelPoolCheckInterval    = 30 * time.Second
+	tunnelIdleMaxAge           = 4 * time.Minute
+)
+
 type TunnelManager struct {
 	db         *DB
 	logger     *slog.Logger
@@ -29,16 +37,18 @@ type agentPool struct {
 }
 
 type pooledAgentConn struct {
-	conn   net.Conn
-	done   chan struct{}
-	once   sync.Once
-	prefix []byte
+	conn      net.Conn
+	done      chan struct{}
+	once      sync.Once
+	prefix    []byte
+	createdAt time.Time
 }
 
 func newPooledAgentConn(conn net.Conn) *pooledAgentConn {
 	return &pooledAgentConn{
-		conn: conn,
-		done: make(chan struct{}),
+		conn:      conn,
+		done:      make(chan struct{}),
+		createdAt: time.Now(),
 	}
 }
 
@@ -96,6 +106,7 @@ func (tm *TunnelManager) Start() error {
 				tm.logger.Warn("tunnel accept error", "err", err)
 				continue
 			}
+			enableTCPKeepAlive(conn)
 			go tm.handleAgent(conn)
 		}
 	}()
@@ -118,6 +129,73 @@ func (tm *TunnelManager) StartHeartbeatMonitor(stop <-chan struct{}, timeout, in
 	}()
 }
 
+func (tm *TunnelManager) StartTunnelPoolMonitor(stop <-chan struct{}, interval, maxIdleAge time.Duration) {
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ticker.C:
+				tm.maintainIdleAgentConns(maxIdleAge)
+			case <-stop:
+				return
+			}
+		}
+	}()
+}
+
+func (tm *TunnelManager) maintainIdleAgentConns(maxIdleAge time.Duration) {
+	tm.mu.RLock()
+	pools := make([]*agentPool, 0, len(tm.agents))
+	for _, pool := range tm.agents {
+		pools = append(pools, pool)
+	}
+	tm.mu.RUnlock()
+
+	now := time.Now()
+	for _, pool := range pools {
+		stale, rotated := tm.maintainPool(pool, now, maxIdleAge)
+		if stale > 0 {
+			tm.logger.Info("removed stale idle agent connections", "device", pool.deviceID, "count", stale)
+		}
+		if rotated > 0 {
+			tm.logger.Info("rotated idle agent connection", "device", pool.deviceID, "max_idle_age", maxIdleAge.String())
+		}
+	}
+}
+
+func (tm *TunnelManager) maintainPool(pool *agentPool, now time.Time, maxIdleAge time.Duration) (int, int) {
+	var toClose []*pooledAgentConn
+	stale := 0
+	rotated := 0
+	rotatedOne := false
+
+	pool.mu.Lock()
+	kept := pool.conns[:0]
+	for _, conn := range pool.conns {
+		if !conn.alive() {
+			toClose = append(toClose, conn)
+			stale++
+			continue
+		}
+		if maxIdleAge > 0 && !rotatedOne && now.Sub(conn.createdAt) >= maxIdleAge {
+			toClose = append(toClose, conn)
+			rotated++
+			rotatedOne = true
+			continue
+		}
+		kept = append(kept, conn)
+	}
+	pool.conns = kept
+	pool.mu.Unlock()
+
+	for _, conn := range toClose {
+		conn.close()
+	}
+	return stale, rotated
+}
+
 func (tm *TunnelManager) markStaleDevicesOffline(timeout time.Duration) {
 	ids, err := tm.db.MarkStaleDevicesOffline(timeout)
 	if err != nil {
@@ -128,6 +206,23 @@ func (tm *TunnelManager) markStaleDevicesOffline(timeout time.Duration) {
 		tm.closeIdleAgentConns(id)
 		tm.logger.Info("device heartbeat timed out", "device", id, "timeout", timeout.String())
 	}
+}
+
+func enableTCPKeepAlive(conn net.Conn) {
+	tcpConn, ok := conn.(*net.TCPConn)
+	if !ok {
+		return
+	}
+	if err := tcpConn.SetKeepAliveConfig(net.KeepAliveConfig{
+		Enable:   true,
+		Idle:     tunnelTCPKeepAliveIdle,
+		Interval: tunnelTCPKeepAliveInterval,
+		Count:    tunnelTCPKeepAliveCount,
+	}); err == nil {
+		return
+	}
+	_ = tcpConn.SetKeepAlive(true)
+	_ = tcpConn.SetKeepAlivePeriod(tunnelTCPKeepAliveIdle)
 }
 
 func (tm *TunnelManager) closeIdleAgentConns(deviceID int64) {

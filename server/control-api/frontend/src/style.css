@@ -103,7 +103,9 @@ pre.code { margin: 0; padding: 14px; white-space: pre-wrap; }
 .muted { color: var(--muted); }
 .grid { display: grid; gap: 14px; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; box-shadow: var(--shadow); }
+.stat { display: block; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; box-shadow: var(--shadow); text-align: left; color: inherit; text-decoration: none; transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
+a.stat:hover { border-color: #b9c4d0; box-shadow: 0 6px 16px rgba(16, 24, 40, 0.1); transform: translateY(-1px); }
+a.stat:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .stat b { display: block; font-size: 26px; margin-bottom: 4px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }

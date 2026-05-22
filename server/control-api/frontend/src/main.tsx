@@ -30,6 +30,7 @@ import type {
 import "./style.css";
 
 type Tab = "dashboard" | "devices" | "sessions" | "audit" | "updates" | "settings" | "account";
+type RouteParams = Record<string, string | number | boolean | undefined | null>;
 
 const pageSize = 20;
 const validTabs: Tab[] = ["dashboard", "devices", "sessions", "audit", "updates", "settings", "account"];
@@ -45,13 +46,26 @@ function tabFromLocation(): Tab {
   return parseTab(window.location.hash) || parseTab(window.location.pathname.split("/").filter(Boolean)[0] || "") || "dashboard";
 }
 
-function tabURL(tab: Tab) {
-  return `/#/${tab}`;
+function tabURL(tab: Tab, params?: RouteParams) {
+  const query = params ? qs(params) : "";
+  return `/#/${tab}${query ? `?${query}` : ""}`;
+}
+
+function routeQuery() {
+  const hashQueryStart = window.location.hash.indexOf("?");
+  if (hashQueryStart >= 0) return window.location.hash.slice(hashQueryStart);
+  return window.location.search;
+}
+
+function routeParams() {
+  const query = routeQuery();
+  return new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
 }
 
 function canonicalizeURL(tab = tabFromLocation()) {
-  const nextURL = tabURL(tab);
-  if (window.location.pathname !== "/" || window.location.hash !== `#/${tab}`) {
+  const query = routeQuery();
+  const nextURL = `/#/${tab}${query}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextURL) {
     window.history.replaceState(null, "", nextURL);
   }
   return tab;
@@ -102,11 +116,12 @@ function App() {
 
   const api = useCallback(<T,>(path: string, init?: RequestInit) => request<T>(path, token, init), [token]);
 
-  const setTab = useCallback((next: Tab) => {
+  const setTab = useCallback((next: Tab, params?: RouteParams) => {
     setTabState(next);
-    const nextURL = tabURL(next);
-    if (window.location.pathname !== "/" || window.location.hash !== `#/${next}`) {
+    const nextURL = tabURL(next, params);
+    if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== nextURL) {
       window.history.pushState(null, "", nextURL);
+      window.dispatchEvent(new Event("hashchange"));
     }
   }, []);
 
@@ -159,6 +174,11 @@ function App() {
     }
   }
 
+  function submitLogin(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void doLogin();
+  }
+
   function refreshCaptchaImage() {
     setCaptcha((prev) => prev ? { ...prev, nonce: Date.now() } : prev);
   }
@@ -177,21 +197,21 @@ function App() {
       <div className="login">
         <h1>EdgeRDP 管理后台</h1>
         <p>登录后管理设备、凭据、连接日志与客户端发布。</p>
-        <div className="stack">
+        <form className="stack" onSubmit={submitLogin}>
           <input autoComplete="username" placeholder="用户名" value={login.username} onChange={(e) => setLogin({ ...login, username: e.target.value })} />
           <input type="password" autoComplete="current-password" placeholder="密码" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} />
           {captcha && (
             <div className="stack">
               <div className="captcha-row">
                 <img className="captcha-img" src={captchaSrc} alt="验证码" />
-                <button className="small icon-btn" title="刷新验证码" onClick={refreshCaptchaImage}><RefreshCw size={14} /></button>
+                <button className="small icon-btn" type="button" title="刷新验证码" onClick={refreshCaptchaImage}><RefreshCw size={14} /></button>
               </div>
               <input inputMode="numeric" placeholder="验证码答案" value={login.captcha_answer} onChange={(e) => setLogin({ ...login, captcha_answer: e.target.value })} />
             </div>
           )}
-          <button className="primary" onClick={doLogin}>登录</button>
+          <button className="primary" type="submit">登录</button>
           <div className="error">{loginError}</div>
-        </div>
+        </form>
       </div>
     );
   }
@@ -256,7 +276,7 @@ function App() {
   );
 }
 
-function Dashboard({ api, setTab }: { api: <T>(path: string, init?: RequestInit) => Promise<T>; setTab: (tab: Tab) => void }) {
+function Dashboard({ api, setTab }: { api: <T>(path: string, init?: RequestInit) => Promise<T>; setTab: (tab: Tab, params?: RouteParams) => void }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [sessions, setSessions] = useState<ConnectionSession[]>([]);
 
@@ -268,10 +288,18 @@ function Dashboard({ api, setTab }: { api: <T>(path: string, init?: RequestInit)
   return (
     <section className="grid">
       <div className="stats">
-        <div className="stat"><b>{status?.total_devices ?? "-"}</b><span className="muted">总设备</span></div>
-        <div className="stat"><b>{status?.online_devices ?? "-"}</b><span className="muted">在线设备</span></div>
-        <div className="stat"><b>{status?.total_sessions ?? "-"}</b><span className="muted">连接日志</span></div>
-        <div className="stat"><b>{status?.failed_sessions ?? "-"}</b><span className="muted">失败连接</span></div>
+        <a className="stat" href={tabURL("devices")} onClick={(event) => { event.preventDefault(); setTab("devices"); }} aria-label="查看全部设备">
+          <b>{status?.total_devices ?? "-"}</b><span className="muted">总设备</span>
+        </a>
+        <a className="stat" href={tabURL("devices", { online: true })} onClick={(event) => { event.preventDefault(); setTab("devices", { online: true }); }} aria-label="查看在线设备">
+          <b>{status?.online_devices ?? "-"}</b><span className="muted">在线设备</span>
+        </a>
+        <a className="stat" href={tabURL("sessions")} onClick={(event) => { event.preventDefault(); setTab("sessions"); }} aria-label="查看连接日志">
+          <b>{status?.total_sessions ?? "-"}</b><span className="muted">连接日志</span>
+        </a>
+        <a className="stat" href={tabURL("sessions", { status: "failed" })} onClick={(event) => { event.preventDefault(); setTab("sessions", { status: "failed" }); }} aria-label="查看失败连接">
+          <b>{status?.failed_sessions ?? "-"}</b><span className="muted">失败连接</span>
+        </a>
       </div>
       <div className="panel">
         <div className="panel-head"><h3>最近连接</h3><button className="small" onClick={() => setTab("sessions")}>查看全部</button></div>
@@ -287,7 +315,10 @@ function Dashboard({ api, setTab }: { api: <T>(path: string, init?: RequestInit)
 function Devices({ api, config, openDrawer }: { api: <T>(path: string, init?: RequestInit) => Promise<T>; config: PublicConfig; openDrawer: (drawer: { title: string; body: React.ReactNode } | null) => void }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<DevicePage | null>(null);
-  const [filters, setFilters] = useState({ q: "", online: "", enabled: "" });
+  const [filters, setFilters] = useState(() => {
+    const params = routeParams();
+    return { q: params.get("q") || "", online: params.get("online") || "", enabled: params.get("enabled") || "" };
+  });
   const [formOpen, setFormOpen] = useState(false);
   const [newDevice, setNewDevice] = useState({ name: "", subdomain: "" });
   const [editing, setEditing] = useState<Device | null>(null);
@@ -301,6 +332,19 @@ function Devices({ api, config, openDrawer }: { api: <T>(path: string, init?: Re
   }, [api, filters, page]);
 
   useEffect(() => { load(page); }, [load, page]);
+  useEffect(() => {
+    const syncFilters = () => {
+      const params = routeParams();
+      setFilters({ q: params.get("q") || "", online: params.get("online") || "", enabled: params.get("enabled") || "" });
+      setPage(1);
+    };
+    window.addEventListener("popstate", syncFilters);
+    window.addEventListener("hashchange", syncFilters);
+    return () => {
+      window.removeEventListener("popstate", syncFilters);
+      window.removeEventListener("hashchange", syncFilters);
+    };
+  }, []);
 
   const rdpAddress = (subdomain: string) => `${subdomain}.${config.server_domain || location.hostname}`;
   const credentialDrawer = (credential: string) => (
@@ -378,7 +422,7 @@ function Devices({ api, config, openDrawer }: { api: <T>(path: string, init?: Re
             <button onClick={() => load(1)}><Search size={15} />筛选</button>
           </div>
           <table><thead><tr><th>ID</th><th>名称</th><th>RDP 地址</th><th>隧道</th><th>状态</th><th>版本</th><th>操作</th></tr></thead>
-            <tbody>{data?.items?.length ? data.items.map((d) => <tr key={d.id}><td>{d.id}</td><td><b>{d.name}</b><br /><span className="muted">{d.subdomain}</span></td><td><code>{rdpAddress(d.subdomain)}</code><button className="small icon-btn" title="复制" onClick={() => navigator.clipboard.writeText(rdpAddress(d.subdomain))}><Clipboard size={14} /></button></td><td>{d.tunnel_port || "-"}</td><td><BoolBadge value={d.online} yes="在线" no="离线" /> {d.enabled ? <span className="badge good">启用</span> : <span className="badge bad">禁用</span>}</td><td>{d.agent_version || "-"}</td><td className="actions"><button className="small" onClick={() => setEditing(d)}>编辑</button><button className="small" onClick={() => toggleDevice(d)}>{d.enabled ? "禁用" : "启用"}</button><button className="small" title="查看凭据" onClick={() => viewCredential(d.id)}><Eye size={14} /></button><button className="small" onClick={() => customCredential(d.id)}>自定义</button><button className="small" title="重置凭据" onClick={() => resetCredential(d.id)}><RefreshCw size={14} /></button><button className="small danger" onClick={() => deleteDevice(d.id)}>删除</button></td></tr>) : <tr><td colSpan={7} className="muted">暂无设备</td></tr>}</tbody></table>
+            <tbody>{data?.items?.length ? data.items.map((d) => <tr key={d.id}><td>{d.id}</td><td><b>{d.name}</b><br /><span className="muted">{d.subdomain}</span></td><td><code>{rdpAddress(d.subdomain)}</code><button className="small icon-btn" title="复制" onClick={() => navigator.clipboard.writeText(rdpAddress(d.subdomain))}><Clipboard size={14} /></button></td><td>{d.tunnel_port || "-"}</td><td><BoolBadge value={d.online} yes="在线" no="离线" /> {d.enabled ? <span className="badge good">启用</span> : <span className="badge bad">禁用</span>}</td><td>{d.agent_version || "-"}</td><td><div className="actions"><button className="small" onClick={() => setEditing(d)}>编辑</button><button className="small" onClick={() => toggleDevice(d)}>{d.enabled ? "禁用" : "启用"}</button><button className="small" title="查看凭据" onClick={() => viewCredential(d.id)}><Eye size={14} /></button><button className="small" onClick={() => customCredential(d.id)}>自定义</button><button className="small" title="重置凭据" onClick={() => resetCredential(d.id)}><RefreshCw size={14} /></button><button className="small danger" onClick={() => deleteDevice(d.id)}>删除</button></div></td></tr>) : <tr><td colSpan={7} className="muted">暂无设备</td></tr>}</tbody></table>
         </div>
         {data && <Pager page={data.page} pageSize={data.page_size} total={data.total} onPage={setPage} />}
       </div>
@@ -390,11 +434,27 @@ function Devices({ api, config, openDrawer }: { api: <T>(path: string, init?: Re
 function Sessions({ api, openDrawer }: { api: <T>(path: string, init?: RequestInit) => Promise<T>; openDrawer: (drawer: { title: string; body: React.ReactNode } | null) => void }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Page<ConnectionSession> | null>(null);
-  const [filters, setFilters] = useState({ q: "", status: "", device_id: "", from: "" });
+  const [filters, setFilters] = useState(() => {
+    const params = routeParams();
+    return { q: params.get("q") || "", status: params.get("status") || "", device_id: params.get("device_id") || "", from: params.get("from") || "" };
+  });
   const load = useCallback((nextPage = page) => {
     api<Page<ConnectionSession>>(`/api/sessions?${qs({ page: nextPage, page_size: pageSize, ...filters })}`).then((next) => { setData(next); setPage(next.page); }).catch(() => {});
   }, [api, filters, page]);
   useEffect(() => { load(page); }, [load, page]);
+  useEffect(() => {
+    const syncFilters = () => {
+      const params = routeParams();
+      setFilters({ q: params.get("q") || "", status: params.get("status") || "", device_id: params.get("device_id") || "", from: params.get("from") || "" });
+      setPage(1);
+    };
+    window.addEventListener("popstate", syncFilters);
+    window.addEventListener("hashchange", syncFilters);
+    return () => {
+      window.removeEventListener("popstate", syncFilters);
+      window.removeEventListener("hashchange", syncFilters);
+    };
+  }, []);
 
   function showSession(s: ConnectionSession) {
     const rows = [["ID", s.id], ["设备", s.device_name || s.device_id || "-"], ["SNI", s.sni || "-"], ["客户端", `${s.client_ip || "-"}${s.client_port ? ":" + s.client_port : ""}`], ["后端", s.backend_address || "-"], ["开始时间", fmtTime(s.started_at)], ["结束时间", fmtTime(s.ended_at)], ["耗时", s.duration_ms == null ? "-" : `${s.duration_ms} ms`], ["状态", s.status], ["失败阶段", s.failure_stage || "-"], ["失败原因", s.failure_reason || "-"], ["上行字节", s.bytes_client_to_backend || 0], ["下行字节", s.bytes_backend_to_client || 0]];

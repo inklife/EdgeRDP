@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const agentVersion = "0.1.1"
+const agentVersion = "0.1.2"
 const maxAgentLogSize = 20 * 1024 * 1024
 
 var programStartTime = time.Now()

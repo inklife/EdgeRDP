@@ -16,6 +16,12 @@ import (
 	"time"
 )
 
+const (
+	tunnelTCPKeepAliveIdle     = 30 * time.Second
+	tunnelTCPKeepAliveInterval = 10 * time.Second
+	tunnelTCPKeepAliveCount    = 3
+)
+
 func runAgent(logger *slog.Logger, cfg *Config) error {
 	return runAgentWithContext(context.Background(), logger, cfg)
 }
@@ -164,6 +170,7 @@ func runTunnel(ctx context.Context, cfg *Config, logger *slog.Logger, idx int, o
 		return err
 	}
 	defer conn.Close()
+	enableTCPKeepAlive(conn)
 
 	// Send auth
 	if _, err := fmt.Fprintf(conn, "AUTH %s\n", cfg.Password); err != nil {
@@ -234,4 +241,21 @@ func runTunnel(ctx context.Context, cfg *Config, logger *slog.Logger, idx int, o
 	case <-ctx.Done():
 	}
 	return nil
+}
+
+func enableTCPKeepAlive(conn net.Conn) {
+	tcpConn, ok := conn.(*net.TCPConn)
+	if !ok {
+		return
+	}
+	if err := tcpConn.SetKeepAliveConfig(net.KeepAliveConfig{
+		Enable:   true,
+		Idle:     tunnelTCPKeepAliveIdle,
+		Interval: tunnelTCPKeepAliveInterval,
+		Count:    tunnelTCPKeepAliveCount,
+	}); err == nil {
+		return
+	}
+	_ = tcpConn.SetKeepAlive(true)
+	_ = tcpConn.SetKeepAlivePeriod(tunnelTCPKeepAliveIdle)
 }

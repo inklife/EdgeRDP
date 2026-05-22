@@ -75,6 +75,7 @@ func main() {
 	}
 	heartbeatStop := make(chan struct{})
 	tm.StartHeartbeatMonitor(heartbeatStop, 90*time.Second, 30*time.Second)
+	tm.StartTunnelPoolMonitor(heartbeatStop, tunnelPoolCheckInterval, tunnelIdleMaxAge)
 
 	logger.Info("Control API ready", "addr", cfg.WebListenAddr(), "public_url", cfg.WebPublicURL())
 

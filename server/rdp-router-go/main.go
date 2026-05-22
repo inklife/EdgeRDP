@@ -32,6 +32,8 @@ func (s *connStats) end(failed bool) {
 }
 
 func handleClient(clientConn net.Conn, cfg *Config, stats *connStats, logger *slog.Logger) {
+	enableTCPKeepAlive(clientConn)
+
 	start := time.Now()
 	clientAddr := clientConn.RemoteAddr().String()
 	clientIP, clientPort := splitRemoteAddr(clientAddr)
@@ -185,6 +187,7 @@ func handleClient(clientConn net.Conn, cfg *Config, stats *connStats, logger *sl
 		logger.Warn("connect backend failed", "client", clientAddr, "backend", backendAddr, "err", err)
 		return
 	}
+	enableTCPKeepAlive(backendConn)
 	_ = backendConn.SetReadDeadline(time.Now().Add(time.Duration(cfg.Server.ReadTimeout) * time.Second))
 
 	// 6. Replay X.224 Request
