@@ -11,6 +11,7 @@ TUNNEL_PORT="4389"
 RDP_PORT="3389"
 HTTPS="false"
 HTTPS_PROVIDER="caddy"
+HTTPS_AUTO_INSTALL="true"
 SECRET_KEY=""
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -30,6 +31,150 @@ trap cleanup EXIT
 
 command_exists() {
   command -v "$1" >/dev/null 2>&1
+}
+
+show_external_proxy_example() {
+  cat << EOF
+请在现有反向代理中添加类似配置，将 HTTPS 请求转发到 EdgeRDP Control API：
+
+Nginx 示例：
+server {
+    listen 443 ssl http2;
+    server_name $SERVER_DOMAIN;
+
+    # ssl_certificate     /path/to/fullchain.pem;
+    # ssl_certificate_key /path/to/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:$WEB_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+
+Caddy 示例：
+$SERVER_DOMAIN {
+    reverse_proxy 127.0.0.1:$WEB_PORT
+}
+EOF
+}
+
+port_listener_lines() {
+  local port="$1"
+
+  if command_exists ss; then
+    ss -H -ltnp "sport = :$port" 2>/dev/null || true
+  elif command_exists lsof; then
+    lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>/dev/null || true
+  elif command_exists netstat; then
+    netstat -ltnp 2>/dev/null | awk -v port=":$port" '$4 ~ port "$"'
+  fi
+}
+
+preflight_https_provider() {
+  local conflicts=""
+  local lines=""
+  local port=""
+
+  case "$HTTPS" in
+    true|false)
+      ;;
+    *)
+      echo "错误: --https 只能是 true 或 false"
+      exit 1
+      ;;
+  esac
+
+  if [ "$HTTPS" != "true" ]; then
+    HTTPS_AUTO_INSTALL="false"
+    return 0
+  fi
+
+  case "$HTTPS_PROVIDER" in
+    caddy)
+      HTTPS_AUTO_INSTALL="true"
+      ;;
+    external|nginx)
+      HTTPS_AUTO_INSTALL="false"
+      echo "HTTPS 使用现有反向代理模式，脚本不会安装或修改 Caddy。"
+      echo "请确保现有反向代理已将 https://$SERVER_DOMAIN 转发到 127.0.0.1:$WEB_PORT。"
+      return 0
+      ;;
+    *)
+      echo "错误: --https-provider 只能是 caddy、external 或 nginx"
+      exit 1
+      ;;
+  esac
+
+  for port in 80 443; do
+    lines="$(port_listener_lines "$port")"
+    if [ -n "$lines" ] && ! printf '%s\n' "$lines" | grep -qi 'caddy'; then
+      conflicts="${conflicts}端口 $port 已被占用:
+$lines
+
+"
+    fi
+  done
+
+  if [ -n "$conflicts" ]; then
+    echo "错误: 检测到 80/443 已被非 Caddy 进程占用，无法安全启用 Caddy HTTPS。"
+    echo ""
+    printf '%s' "$conflicts"
+    echo "脚本已在写入 EdgeRDP 配置前停止，没有修改部署文件。"
+    echo ""
+    echo "可选处理方式："
+    echo "  1. 保留现有 Nginx/反向代理，改用：--https true --https-provider external"
+    echo "  2. 停止占用 80/443 的服务后，继续使用默认 Caddy 模式"
+    echo ""
+    show_external_proxy_example
+    exit 1
+  fi
+}
+
+configure_caddy_site() {
+  local caddyfile="/etc/caddy/Caddyfile"
+  local conf_dir="/etc/caddy/conf.d"
+  local snippet="$conf_dir/edgerdp-${SERVER_DOMAIN}.caddy"
+  local import_line="import $conf_dir/*.caddy"
+  local backup="$caddyfile.edgerdp-bak-$(date +%Y%m%d-%H%M%S)"
+
+  mkdir -p "$conf_dir"
+
+  if [ -f "$caddyfile" ]; then
+    cp -a "$caddyfile" "$backup"
+  else
+    touch "$caddyfile"
+    cp -a "$caddyfile" "$backup"
+  fi
+
+  if grep -Eq "^[[:space:]]*${SERVER_DOMAIN//./\\.}[[:space:]]*\\{" "$caddyfile"; then
+    echo "检测到 $caddyfile 中已存在 $SERVER_DOMAIN 站点块，跳过自动写入以避免覆盖现有 Caddy 配置。"
+    echo "如需启用 HTTPS，请手动确认该站点块反代到 127.0.0.1:$WEB_PORT。"
+    return 0
+  fi
+
+  cat > "$snippet" << EOF
+$SERVER_DOMAIN {
+    reverse_proxy 127.0.0.1:$WEB_PORT
+}
+EOF
+
+  if ! grep -Fxq "$import_line" "$caddyfile"; then
+    printf '\n%s\n' "$import_line" >> "$caddyfile"
+  fi
+
+  if ! caddy validate --config "$caddyfile"; then
+    echo "错误: Caddy 配置校验失败，已恢复原 Caddyfile。"
+    cp -a "$backup" "$caddyfile"
+    rm -f "$snippet"
+    exit 1
+  fi
+
+  echo "Caddy 配置已合并写入: $snippet"
+  echo "原 Caddyfile 备份: $backup"
 }
 
 require_source_build_tools() {
@@ -160,7 +305,8 @@ while [ $# -gt 0 ]; do
       echo "  --web-port       管理后台/API HTTP 端口，默认 4390"
       echo "  --tunnel-port    Agent tunnel 端口，默认 4389"
       echo "  --rdp-port       RDP Router 端口，默认 3389"
-      echo "  --https          是否启用 Caddy HTTPS，默认 false"
+      echo "  --https          是否启用 HTTPS，默认 false"
+      echo "  --https-provider HTTPS 提供方：caddy|external|nginx，默认 caddy"
       echo "  --secret-key     设备凭据加密密钥，默认自动生成或沿用旧配置"
       exit 0
       ;;
@@ -180,6 +326,8 @@ if [ -z "$SERVER_DOMAIN" ]; then
   echo "错误: 请指定 --server-domain，例如：sudo bash deploy-all.sh --server-domain desk.example.com"
   exit 1
 fi
+
+preflight_https_provider
 
 resolve_artifacts
 
@@ -244,7 +392,7 @@ rdp_router:
 https:
   enabled: $HTTPS
   provider: "$HTTPS_PROVIDER"
-  auto_install: true
+  auto_install: $HTTPS_AUTO_INSTALL
 
 updates:
   dir: "$INSTALL_DIR/control-api/updates"
@@ -342,11 +490,7 @@ if [ "$HTTPS" = "true" ] && [ "$HTTPS_PROVIDER" = "caddy" ]; then
     apt-get install -y caddy
   fi
 
-  cat > /etc/caddy/Caddyfile << EOF
-$SERVER_DOMAIN {
-    reverse_proxy 127.0.0.1:$WEB_PORT
-}
-EOF
+  configure_caddy_site
   systemctl enable caddy
   if systemctl is-active --quiet caddy; then
     systemctl reload caddy || systemctl restart caddy
@@ -372,8 +516,13 @@ fi
 echo "=== 部署完成 ==="
 echo ""
 if [ "$HTTPS" = "true" ]; then
-  echo "管理后台: https://$SERVER_DOMAIN"
-  echo "HTTP 备用: http://$SERVER_DOMAIN:$WEB_PORT（默认仅本机监听，需自行反代或关闭 HTTPS 才公网开放）"
+  if [ "$HTTPS_PROVIDER" = "caddy" ]; then
+    echo "管理后台: https://$SERVER_DOMAIN"
+    echo "HTTP 备用: http://$SERVER_DOMAIN:$WEB_PORT（默认仅本机监听，需自行反代或关闭 HTTPS 才公网开放）"
+  else
+    echo "管理后台: https://$SERVER_DOMAIN（由现有反向代理提供）"
+    echo "Control API 本机监听: http://127.0.0.1:$WEB_PORT"
+  fi
 else
   echo "管理后台: http://$SERVER_DOMAIN:$WEB_PORT"
 fi
@@ -390,8 +539,13 @@ echo "开放端口:"
 echo "  $RDP_PORT  - RDP Router（公网访问）"
 echo "  $TUNNEL_PORT  - Agent Tunnel"
 if [ "$HTTPS" = "true" ]; then
-  echo "  443  - HTTPS 管理后台"
-  echo "  80   - Caddy 自动证书签发/续期"
+  if [ "$HTTPS_PROVIDER" = "caddy" ]; then
+    echo "  443  - Caddy HTTPS 管理后台"
+    echo "  80   - Caddy 自动证书签发/续期"
+  else
+    echo "  443  - 现有反向代理 HTTPS 入口"
+    echo "  80   - 现有反向代理证书签发/跳转入口"
+  fi
   echo "  $WEB_PORT  - Web/API 本机监听，不建议公网开放"
 else
   echo "  $WEB_PORT  - 管理后台 + REST API（HTTP）"
